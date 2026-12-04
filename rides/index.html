@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lima by bike · 10 loops from Miraflores</title>
+<meta name="description" content="Ten bike loops around Lima on an interactive map: distance, time, climb, bike-lane share and what to watch out for. Diez vueltas en bici por Lima.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23efe6cf'/%3E%3Cpath d='M5 24 L12 10 L18 19 L22 13 L27 24' fill='none' stroke='%23d9480f' stroke-width='3.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta property="og:title" content="Lima by bike · Lima en bici">
+<meta property="og:description" content="Ten bike loops from Miraflores on an interactive map, with distance, climb, bike-lane share and warnings.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<style>
+/* Shareable build of the DiegoOS RIDES tab (skin "topo"): survey sheet, paper, sepia ink, one signal orange.
+   Source of the look: DiegoOS assets/v4/skin-rides.css · data: routes.js (built by build.py) */
+@font-face { font-family: 'Archivo'; src: url('vendor/fonts/archivo-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Archivo'; src: url('vendor/fonts/archivo-latin-800-normal.woff2') format('woff2'); font-weight: 800; font-display: swap; }
+@font-face { font-family: 'Archivo'; src: url('vendor/fonts/archivo-latin-900-normal.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('vendor/fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('vendor/fonts/ibm-plex-mono-latin-600-normal.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+:root {
+  color-scheme: only light;
+  --paper: #efe6cf; --paper2: #e6dbbf; --card: #f7f1df; --ink: #2f2618; --ink2: #6b5a43; --rule: #b9a57f; --hi: #d9480f;
+  --ok: #1f7a46; --caution: #a85f00; --warning: #b3261e;
+  --f-mono: 'IBM Plex Mono', ui-monospace, Consolas, monospace; --f-hud: 'Archivo', 'Arial Black', system-ui, sans-serif;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; }
+body {
+  background-color: var(--paper); color: var(--ink); font-family: var(--f-mono); font-size: 13px; overflow-x: clip;
+  background-image:
+    repeating-radial-gradient(ellipse 60% 45% at 18% 22%, transparent 0 26px, rgba(120, 92, 52, .13) 26px 27px),
+    repeating-radial-gradient(ellipse 50% 70% at 86% 78%, transparent 0 34px, rgba(120, 92, 52, .10) 34px 35px),
+    linear-gradient(rgba(120, 92, 52, .06) 1px, transparent 1px), linear-gradient(90deg, rgba(120, 92, 52, .06) 1px, transparent 1px);
+  background-size: auto, auto, 120px 120px, 120px 120px; background-attachment: fixed;
+}
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--hi); outline-offset: 2px; }
+.tp-wrap { height: 100dvh; display: grid; grid-template-columns: 340px minmax(0, 1fr) 410px; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px 12px; padding: 14px 16px 8px; }
+
+/* header */
+.tp-head { grid-column: 1 / -1; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 22px; flex-wrap: wrap; padding-bottom: 9px; border-bottom: 2px solid var(--ink); position: relative; margin-bottom: 4px; }
+.tp-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: -6px; border-bottom: 1px solid var(--ink); }
+.tp-title small { display: block; font-size: 12px; letter-spacing: .18em; color: var(--ink2); }
+.tp-title h1 { margin: 3px 0 0; font-family: var(--f-hud); font-weight: 900; font-size: clamp(30px, 3.4vw, 44px); line-height: .95; letter-spacing: .01em; text-transform: uppercase; }
+.tp-title p { margin: 5px 0 0; font-family: var(--f-hud); font-weight: 500; font-size: 16px; color: var(--hi); }
+.tp-meta { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; justify-content: flex-end; font-size: 12px; color: var(--ink2); }
+.tp-meta b { color: var(--ink); font-size: 16px; font-family: var(--f-hud); font-weight: 800; }
+.tp-meta label { letter-spacing: .1em; }
+select { height: 30px; padding: 0 6px; background: var(--card); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 0; font-size: 12px; }
+.tp-meta select { margin-left: 4px; }
+.tp-seg { display: inline-flex; border: 1.5px solid var(--ink); background: var(--card); }
+.tp-seg button { height: 27px; padding: 0 9px; background: transparent; border: 0; border-right: 1.5px solid var(--ink); font-size: 12px; letter-spacing: .08em; cursor: pointer; }
+.tp-seg button:last-child { border-right: 0; } .tp-seg button.on { background: var(--ink); color: var(--paper); } .tp-seg button:hover:not(.on) { background: var(--paper2); }
+.tp-btn { height: 30px; padding: 0 11px; background: var(--card); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; cursor: pointer; box-shadow: 2px 2px 0 var(--rule); white-space: nowrap; }
+.tp-btn:hover { background: var(--hi); color: #fff; border-color: var(--hi); } .tp-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--rule); }
+.tp-btn[hidden] { display: none; }
+
+/* list */
+.tp-side { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.tp-tools { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.tp-tools select { flex: 1 1 110px; }
+.tp-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding: 2px 5px 4px 0; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.tp-card { flex: none; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; padding: 9px 10px 9px 8px; background: var(--card); border: 1.5px solid var(--rule); border-left: 5px solid var(--c); cursor: pointer; transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+.tp-card:hover, .tp-card.hov, .tp-card:focus-visible { border-color: var(--ink); border-left-color: var(--c); transform: translateX(2px); }
+.tp-card.on { border-color: var(--ink); border-left-color: var(--c); box-shadow: 3px 3px 0 var(--ink); background: #fffaf0; }
+.num { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--c); color: #fff; font-family: var(--f-hud); font-weight: 800; font-size: 15px; }
+.tp-card h3 { margin: 0 0 3px; font-family: var(--f-hud); font-weight: 800; font-size: 15px; line-height: 1.2; text-wrap: balance; }
+.tp-card p { margin: 0; display: flex; gap: 4px 11px; flex-wrap: wrap; align-items: center; font-size: 13px; white-space: nowrap; }
+.tp-card p span:first-child { font-weight: 600; }
+.tp-card .bar { height: 5px; margin: 6px 0 5px; background: rgba(47, 38, 24, .14); } .tp-card .bar i { display: block; height: 100%; background: var(--ok); }
+.tp-card .sub { font-size: 12px; color: var(--ink2); gap: 6px; justify-content: space-between; }
+.tp-none { padding: 16px 4px; color: var(--ink2); }
+.chip { display: inline-block; font-style: normal; font-size: 12px; font-weight: 600; letter-spacing: .1em; padding: 1px 6px; color: #fff; white-space: nowrap; }
+.c-ok { background: var(--ok); } .c-caution { background: var(--caution); } .c-warning { background: var(--warning); }
+.c-desk { background: transparent; color: var(--ink2); border: 1px dashed var(--ink2); white-space: normal; }
+
+/* map */
+.tp-map { position: relative; z-index: 1; border: 2px solid var(--ink); background: var(--paper2); box-shadow: 4px 4px 0 var(--rule); min-height: 0; }
+.tp-map::after { content: ''; position: absolute; inset: 5px; border: 1px solid rgba(47, 38, 24, .55); pointer-events: none; z-index: 450; }
+#ridesMap { position: absolute; inset: 0; background: var(--paper2); font-family: var(--f-mono); }
+.tp-offline { display: none; position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 500; padding: 4px 10px; background: var(--ink); color: var(--paper); font-size: 12px; letter-spacing: .08em; white-space: nowrap; }
+.tp-map.offline .tp-offline { display: block; }
+.tp-north { position: absolute; right: 14px; top: 14px; z-index: 500; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 9px; background: rgba(247, 241, 223, .93); border: 1.5px solid var(--ink); font-size: 12px; pointer-events: none; white-space: nowrap; }
+.tp-north svg { width: 16px; height: 24px; flex: none; }
+.tp-legend { position: absolute; left: 12px; bottom: 30px; z-index: 500; display: flex; gap: 4px 12px; flex-wrap: wrap; max-width: calc(100% - 24px); padding: 4px 9px; background: rgba(247, 241, 223, .93); border: 1.5px solid var(--ink); font-size: 12px; letter-spacing: .06em; }
+.tp-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tp-legend i { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--ink); font-style: normal; }
+.tp-legend .l-warning { border-top: 3px dashed var(--ink); }
+.tp-legend .l-km { width: 15px; height: 15px; border: 1.5px solid var(--ink); border-radius: 50%; background: #fffaf0; font-size: 10px; line-height: 12px; text-align: center; }
+.tp-legend .l-home { width: 11px; height: 11px; border: 2px solid #fff; background: var(--ink); border-radius: 50%; outline: 1.5px solid var(--ink); }
+.leaflet-container { background: var(--paper2); font-family: var(--f-mono); }
+.tp-map[data-base="topo"] .leaflet-tile-pane { filter: grayscale(.82) sepia(.38) brightness(1.12) contrast(.78); }
+.tp-map[data-base="street"] .leaflet-tile-pane { filter: grayscale(.6) sepia(.25) brightness(1.04) contrast(.9); }
+.tp-map[data-base="cycle"] .leaflet-tile-pane { filter: sepia(.18) saturate(.85); }
+.leaflet-bar { border: 1.5px solid var(--ink) !important; border-radius: 0 !important; box-shadow: 2px 2px 0 var(--rule) !important; }
+.leaflet-bar a, .leaflet-bar button { display: grid; place-items: center; width: 32px; height: 32px; line-height: 30px; background: var(--card); color: var(--ink); border: 0; border-bottom: 1px solid var(--rule); border-radius: 0 !important; cursor: pointer; font-size: 18px; padding: 0; }
+.leaflet-bar a:last-child, .leaflet-bar button:last-child { border-bottom: 0; }
+.leaflet-bar button.on { background: var(--ink); color: var(--paper); } .leaflet-bar button svg { width: 18px; height: 18px; }
+.leaflet-top.leaflet-left { margin: 8px 0 0 8px; }
+.leaflet-control-attribution { background: rgba(247, 241, 223, .85) !important; font-size: 11px; color: var(--ink2); margin: 0 6px 6px 0 !important; }
+.leaflet-control-scale { margin: 0 0 64px 12px !important; }
+.leaflet-control-scale-line { background: rgba(247, 241, 223, .93); border: 1.5px solid var(--ink); border-top: 0; color: var(--ink); font-size: 11px; line-height: 1.3; padding: 1px 5px; text-shadow: none; }
+.tp-home span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #2f2618; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px #2f2618; }
+.tp-home svg { width: 14px; height: 14px; }
+.tp-km span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fffaf0; border: 2px solid #2f2618; color: #2f2618; font-size: 12px; font-weight: 600; }
+.tp-arrow svg { display: block; width: 14px; height: 14px; filter: drop-shadow(0 0 1.5px #fffaf0) drop-shadow(0 0 1.5px #fffaf0); }
+.tp-me span { display: block; width: 16px; height: 16px; border-radius: 50%; background: #1c7ed6; border: 3px solid #fff; box-shadow: 0 0 0 2px #1c7ed6; }
+.leaflet-tooltip.tp-tip { background: #2f2618; color: #f4ecd8; border: 0; border-radius: 0; box-shadow: none; font-family: var(--f-mono); font-size: 12px; padding: 3px 7px; }
+.leaflet-tooltip.tp-tip::before { display: none; }
+
+/* detail */
+.tp-detail { overflow-y: auto; background: var(--card); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--rule); padding: 14px 16px 16px; scrollbar-width: thin; scrollbar-color: var(--rule) transparent; }
+.tp-detail h2 { margin: 0; font-family: var(--f-hud); font-weight: 900; font-size: 22px; line-height: 1.12; text-wrap: balance; }
+.prose, .tp-intro p, .tp-intro li, .tp-sec p, .tp-sec li { font-family: var(--f-hud); font-weight: 500; font-size: 15px; line-height: 1.5; }
+.tp-intro p { margin: 9px 0; } .tp-intro ul { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
+.tp-intro li { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 9px; align-items: baseline; } .tp-intro li .chip { text-align: center; }
+.tp-intro .note, .tp-foot { font-family: var(--f-mono); font-size: 12px; line-height: 1.5; color: var(--ink2); }
+.tp-dhead { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 11px; align-items: start; }
+.tp-dhead .num { width: 34px; height: 34px; font-size: 17px; } .tp-dhead p { margin: 6px 0 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.tp-detail .sum { margin: 11px 0 12px; }
+.tp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); border-top: 1.5px solid var(--ink); border-left: 1.5px solid var(--ink); }
+.tp-stats div { padding: 6px 8px 7px; border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); white-space: nowrap; }
+.tp-stats small { display: block; font-size: 12px; letter-spacing: .1em; color: var(--ink2); }
+.tp-stats b { font-family: var(--f-hud); font-weight: 900; font-size: 24px; line-height: 1.1; } .tp-stats i { font-style: normal; font-size: 12px; color: var(--ink2); margin-left: 4px; }
+.tp-sec { margin-top: 14px; } .tp-sec h4 { margin: 0 0 5px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 8px; font-size: 12px; letter-spacing: .16em; font-weight: 600; color: var(--ink2); border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+.tp-sec h4 small { letter-spacing: 0; font-weight: 400; font-size: 12px; } .tp-sec p { margin: 0; }
+.tp-sec ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.tp-sec.haz { padding: 8px 11px 10px; border-left: 4px solid var(--ok); background: rgba(31, 122, 70, .07); } .tp-sec.haz h4 { border: 0; color: var(--ink); }
+.tp-sec.haz.t-caution { border-color: var(--caution); background: rgba(168, 95, 0, .09); } .tp-sec.haz.t-warning { border-color: var(--warning); background: rgba(179, 38, 30, .09); }
+.tp-sec .via { font-family: var(--f-mono); font-size: 12px; color: var(--ink2); } .tp-sec .via i { font-style: normal; color: var(--hi); }
+.tp-surf { display: flex; height: 14px; border: 1.5px solid var(--ink); background: var(--paper2); }
+.tp-surf i { display: block; height: 100%; transform-origin: left; animation: tpGrow .5s cubic-bezier(.2, .7, .2, 1) both; }
+.tp-key { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 6px; font-size: 12px; color: var(--ink2); }
+.tp-key span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; } .tp-key i { width: 10px; height: 10px; border: 1px solid var(--ink); }
+.s-cic { background: var(--ok); } .s-oth { background: #cbbd98; } .s-ter { background: #c99700; } .s-ave { background: var(--hi); } .s-fast { background: var(--warning); }
+.tp-prof { position: relative; height: 132px; background: rgba(47, 38, 24, .04); border: 1px solid var(--rule); cursor: crosshair; touch-action: pan-y; }
+.tp-prof svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; animation: tpUnroll .6s cubic-bezier(.2, .7, .2, 1) both; }
+.tp-prof .a { fill: rgba(217, 72, 15, .18); } .tp-prof .l { fill: none; stroke: var(--hi); stroke-width: 1.6; }
+.tp-prof .g { stroke: rgba(47, 38, 24, .16); stroke-width: 1; } .tp-prof .p { stroke: var(--ink); stroke-width: 1; }
+.tp-prof text { font-family: var(--f-mono); font-size: 11px; fill: var(--ink2); }
+.tp-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.tp-foot { grid-column: 1 / -1; margin: 0; padding-top: 5px; border-top: 1px solid var(--rule); display: flex; gap: 2px 18px; flex-wrap: wrap; justify-content: space-between; }
+.tp-foot a { color: var(--ink); }
+.tp-toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); z-index: 2000; padding: 7px 14px; background: var(--ink); color: var(--paper); font-size: 13px; letter-spacing: .06em; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 92vw; text-align: center; }
+.tp-toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 1240px) {
+  .tp-wrap { grid-template-columns: 310px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+  .tp-side { grid-row: 2 / 4; } .tp-detail { grid-column: 2; }
+}
+@media (max-width: 860px) {
+  body { font-size: 14px; }
+  .tp-wrap { height: auto; display: flex; flex-direction: column; gap: 0; padding: 12px 12px 18px; }
+  .tp-map { order: 1; } .tp-side { order: 2; } .tp-detail { order: 3; } .tp-foot { order: 4; }
+  .tp-head { margin-bottom: 14px; } .tp-meta { justify-content: flex-start; }
+  .tp-seg button, .tp-btn, select { height: 38px; font-size: 13px; } .tp-seg button { padding: 0 11px; }
+  .tp-map { position: sticky; top: 0; flex: none; height: 44dvh; min-height: 250px; z-index: 600; box-shadow: 0 4px 0 var(--rule); }
+  .tp-side { margin: 12px -12px 0; } .tp-tools { padding: 0 12px; }
+  .tp-list { flex-direction: row; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding: 2px 12px 8px; scroll-padding-left: 12px; }
+  .tp-card { width: min(80vw, 310px); scroll-snap-align: start; } .tp-card:hover, .tp-card.hov { transform: none; }
+  .tp-detail { margin-top: 6px; overflow: visible; } .tp-foot { margin-top: 14px; }
+  .tp-legend { display: none; } .leaflet-control-scale { margin-bottom: 10px !important; } .keys { display: none; }
+}
+
+/* motion: same language as the dashboard tab (sheet unrolls, cards rise, route draws itself) */
+@keyframes tpRise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes tpUnroll { from { clip-path: inset(0 100% 0 0); opacity: .4; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes tpGrow { from { transform: scaleX(0); } to { transform: none; } }
+.tp-enter .tp-head { animation: tpUnroll .45s cubic-bezier(.2, .7, .2, 1) both; }
+.tp-enter .tp-card { animation: tpRise .32s ease both; animation-delay: calc(var(--i, 0) * 38ms + 120ms); }
+.tp-enter .tp-map { animation: tpUnroll .55s cubic-bezier(.2, .7, .2, 1) .12s both; }
+.tp-enter .tp-detail { animation: tpRise .4s ease .3s both; }
+.tp-enter .tp-foot { animation: tpRise .4s ease .5s both; }
+.tp-swap > * { animation: tpRise .3s ease both; } .tp-swap > :nth-child(n+3) { animation-delay: .06s; } .tp-swap > :nth-child(n+5) { animation-delay: .12s; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="tp-wrap tp-enter" id="tpWrap">
+  <header class="tp-head">
+    <div class="tp-title"><small data-t="sheet">SHEET 06 · LIMA METROPOLITANA · PERÚ</small><h1 data-t="title">Lima by bike</h1><p id="tpSub"></p></div>
+    <div class="tp-meta">
+      <span id="tpCount"></span>
+      <label><span data-t="pace">PACE</span> <select id="tpPace" aria-label="Pace"></select></label>
+      <div class="tp-seg" id="tpBase" role="group" aria-label="Basemap"></div>
+      <div class="tp-seg" id="tpLang" role="group" aria-label="Language / Idioma"><button data-lang="en">EN</button><button data-lang="es">ES</button></div>
+      <button id="tpAll" class="tp-btn" data-t="all" hidden>ALL ROUTES</button>
+    </div>
+  </header>
+  <aside class="tp-side">
+    <div class="tp-tools"><div class="tp-seg" id="tpFilter" role="group" aria-label="Filter"></div><select id="tpSort" aria-label="Sort"></select></div>
+    <div class="tp-list" id="tpList"></div>
+  </aside>
+  <div class="tp-map" id="tpMap">
+    <div id="ridesMap"></div>
+    <div class="tp-offline" data-t="offline">NO MAP TILES (offline?) · route lines only</div>
+    <div class="tp-north"><span id="tpCoord"></span><svg viewBox="0 0 16 24" aria-hidden="true"><path d="M8 1 L14 17 L8 13 L2 17 Z" fill="#2f2618"/><path d="M8 1 L8 13 L2 17 Z" fill="#f7f1df" stroke="#2f2618" stroke-width=".8"/><text x="8" y="24" text-anchor="middle" font-size="7" font-weight="700" font-family="Archivo,sans-serif" fill="#2f2618">N</text></svg></div>
+    <div class="tp-legend"><span><i></i><b data-t="lgRoute" style="font-weight:400">ROUTE</b></span><span><i class="l-warning"></i><b data-t="lgWarn" style="font-weight:400">WARNING TIER</b></span><span><i class="l-km">5</i><b data-t="lgKm" style="font-weight:400">KM MARK</b></span><span><i class="l-home"></i><b id="tpLgHome" style="font-weight:400"></b></span></div>
+  </div>
+  <section class="tp-detail" id="tpDetail" aria-live="polite"></section>
+  <p class="tp-foot"><span data-t="foot1"></span><span><span data-t="by">Mapped by</span> <a href="https://diegomotion.net/">Diego Salas · diegomotion.net</a></span></p>
+</div>
+<div class="tp-toast" id="tpToast" role="status"></div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="routes.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RIDES_DATA, $ = function (id) { return document.getElementById(id); };
+  if (!D) { $('tpDetail').textContent = 'Route data did not load. Reload the page.'; return; }
+  var COLORS = ['#d9480f', '#0b7285', '#2f9e44', '#7048e8', '#8d5524', '#1864ab', '#c2255c', '#5c7c0a', '#343a40', '#862e9c'];
+  var BASES = {
+    topo: { label: 'TOPO', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', opt: { maxZoom: 17, subdomains: 'abc', attribution: 'Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM · style © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)' } },
+    cycle: { label: 'CYCLE', url: 'https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', opt: { maxZoom: 19, subdomains: 'abc', attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · style <a href="https://www.cyclosm.org">CyclOSM</a>' } },
+    street: { label: 'STREET', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', opt: { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' } }
+  };
+  var T = {
+    en: { sheet: 'SHEET 06 · LIMA METROPOLITANA · PERÚ', title: 'Lima by bike', sub: '{n} loops from {home}, Miraflores', docTitle: 'Lima by bike · 10 loops from Miraflores',
+      routes: 'routes', mapped: 'km mapped', pace: 'PACE', all: 'ALL ROUTES', offline: 'NO MAP TILES (offline?) · route lines only',
+      lgRoute: 'ROUTE (colour = card)', lgWarn: 'WARNING TIER', lgKm: 'KM MARK', start: 'start / finish',
+      base: { topo: 'TOPO', cycle: 'CYCLE', street: 'STREET' }, tier: { ok: 'OK', caution: 'CAUTION', warning: 'WARNING' }, fAll: 'ALL',
+      sort: { n: 'Sheet order', short: 'Shortest first', long: 'Longest first', cic: 'Most ciclovía', flat: 'Least climbing' },
+      none: 'No routes in this tier.', cicl: 'ciclovía', onCic: '% on ciclovía',
+      pick: 'Pick a route', pickP: 'Tap a card or a line on the map. Every loop starts and ends at {home}, in Miraflores.',
+      note1: 'Distances, climb and ciclovía share come from routing on OpenStreetMap ({date}). These routes were planned on the map and have not been ridden yet, and map data can be out of date.',
+      note2: 'Keys: ↑ ↓ change route · Esc show all.', desk: 'PLANNED ON THE MAP · NOT RIDDEN YET',
+      dist: 'DISTANCE', time: 'TIME @ {p}', climb: 'CLIMB', fast: 'FAST ROAD', steps: 'STEPS',
+      surface: 'WHAT YOU RIDE ON', sCic: 'ciclovía', sOth: 'other streets and paths', sTer: 'connector streets', sAve: 'avenues, no bike lane', sFast: 'fast road',
+      ele: 'ELEVATION', eleHint: '{lo}–{hi} m · drag to trace it on the map', best: 'BEST TIME', watch: 'WATCH OUT', via: 'VIA',
+      gpx: '↓ GPX', zoom: 'ZOOM TO ROUTE', link: 'COPY LINK', copied: 'LINK COPIED', gpxOk: 'GPX saved: open it in Komoot, Strava or your bike computer',
+      me: 'Show where I am', meOff: 'Location is off or not allowed', meFar: 'You are a long way from these routes',
+      foot1: 'Planned on OpenStreetMap data and not ridden yet. Check conditions yourself; you ride at your own risk.', by: 'Mapped by' },
+    es: { sheet: 'HOJA 06 · LIMA METROPOLITANA · PERÚ', title: 'Lima en bici', sub: '{n} vueltas desde {home}, Miraflores', docTitle: 'Lima en bici · 10 vueltas desde Miraflores',
+      routes: 'rutas', mapped: 'km trazados', pace: 'RITMO', all: 'TODAS LAS RUTAS', offline: 'SIN MAPA BASE (¿sin conexión?) · solo las rutas',
+      lgRoute: 'RUTA (color = tarjeta)', lgWarn: 'NIVEL ADVERTENCIA', lgKm: 'MARCA DE KM', start: 'salida / llegada',
+      base: { topo: 'TOPO', cycle: 'CICLO', street: 'CALLES' }, tier: { ok: 'OK', caution: 'CUIDADO', warning: 'ADVERTENCIA' }, fAll: 'TODAS',
+      sort: { n: 'Orden de la hoja', short: 'Más cortas primero', long: 'Más largas primero', cic: 'Más ciclovía', flat: 'Menos subida' },
+      none: 'No hay rutas en este nivel.', cicl: 'ciclovía', onCic: '% en ciclovía',
+      pick: 'Elige una ruta', pickP: 'Toca una tarjeta o una línea del mapa. Todas las vueltas salen y terminan en {home}, Miraflores.',
+      note1: 'Las distancias, la subida y el porcentaje de ciclovía salen del ruteo sobre OpenStreetMap ({date}). Estas rutas se planearon sobre el mapa y todavía no se han rodado; los datos del mapa pueden estar desactualizados.',
+      note2: 'Teclas: ↑ ↓ cambiar de ruta · Esc ver todas.', desk: 'PLANEADA EN EL MAPA · AÚN NO RODADA',
+      dist: 'DISTANCIA', time: 'TIEMPO @ {p}', climb: 'SUBIDA', fast: 'VÍA RÁPIDA', steps: 'ESCALERAS',
+      surface: 'POR DÓNDE VAS', sCic: 'ciclovía', sOth: 'otras calles y senderos', sTer: 'calles colectoras', sAve: 'avenidas sin ciclovía', sFast: 'vía rápida',
+      ele: 'ELEVACIÓN', eleHint: '{lo}–{hi} m · arrastra para seguirla en el mapa', best: 'MEJOR MOMENTO', watch: 'OJO CON', via: 'POR',
+      gpx: '↓ GPX', zoom: 'ACERCAR A LA RUTA', link: 'COPIAR ENLACE', copied: 'ENLACE COPIADO', gpxOk: 'GPX guardado: ábrelo en Komoot, Strava o tu ciclocomputador',
+      me: 'Mostrar dónde estoy', meOff: 'La ubicación está apagada o sin permiso', meFar: 'Estás lejos de estas rutas',
+      foot1: 'Planeadas con datos de OpenStreetMap y todavía sin rodar. Revisa las condiciones por tu cuenta; ruedas bajo tu propia responsabilidad.', by: 'Trazado por' }
+  };
+  var S = { sel: null, pace: +D.pace_kmh || 20, base: 'topo', lang: 'en', filter: 'all', sort: 'n', map: null, lines: {}, kmLayer: null, probe: null, tiles: null, me: null, watching: false };
+  var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem('rides_' + k); localStorage.setItem('rides_' + k, v); } catch (e) { return null; } }
+  var q = new URLSearchParams(location.search).get('l'), sp = +store('pace'), sb = store('base'), sl = store('lang');
+  if (sp >= 10 && sp <= 35) S.pace = sp; if (BASES[sb]) S.base = sb;
+  S.lang = T[q] ? q : T[sl] ? sl : /^es/i.test(navigator.language || '') ? 'es' : 'en';
+
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function t(k, v) { var s = T[S.lang][k]; return s.replace(/\{(\w+)\}/g, function (m, a) { return v && v[a] != null ? v[a] : m; }); }
+  function tx(r) { return r[S.lang] || r.en; }
+  function hav(a, b) { var R = 6371000, r = Math.PI / 180, x = Math.sin((b[1] - a[1]) * r / 2), y = Math.sin((b[0] - a[0]) * r / 2); var h = x * x + Math.cos(a[1] * r) * Math.cos(b[1] * r) * y * y; return 2 * R * Math.asin(Math.sqrt(h)); }
+  function mins(r) { return S.pace === 20 && r.stats.min_at_20kmh ? r.stats.min_at_20kmh : Math.round(r.stats.km / S.pace * 60); } // the 20 km/h figure comes straight from the routed data
+  function fmtMin(m) { return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); }
+  function route(id) { return D.routes.filter(function (r) { return r.id === id; })[0]; }
+  function toast(msg) { var el = $('tpToast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(function () { el.classList.remove('on'); }, 2600); }
+  D.routes.forEach(function (r, i) { r.n = i + 1; r.color = COLORS[i % COLORS.length]; var c = r.coords, cum = [0]; for (var k = 1; k < c.length; k++) cum.push(cum[k - 1] + hav(c[k - 1], c[k])); r.cum = cum; });
+  function visible() {
+    var R = D.routes.filter(function (r) { return S.filter === 'all' || r.tier === S.filter; });
+    var f = { short: function (a, b) { return a.stats.km - b.stats.km; }, long: function (a, b) { return b.stats.km - a.stats.km; }, cic: function (a, b) { return b.stats.ciclovia_pct - a.stats.ciclovia_pct; }, flat: function (a, b) { return a.stats.ascent_m - b.stats.ascent_m; } }[S.sort];
+    return f ? R.slice().sort(f) : R;
+  }
+
+  /* ---------- static text + controls ---------- */
+  function applyLang() {
+    document.documentElement.lang = S.lang; document.title = t('docTitle');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { el.textContent = t(el.getAttribute('data-t')); });
+    var R = D.routes, tot = R.reduce(function (a, r) { return a + r.stats.km; }, 0);
+    $('tpSub').textContent = t('sub', { n: R.length, home: D.home.name }); $('tpLgHome').textContent = D.home.name.toUpperCase();
+    $('tpCount').innerHTML = '<b>' + R.length + '</b> ' + t('routes') + ' · <b>' + tot.toFixed(0) + '</b> ' + t('mapped');
+    $('tpBase').innerHTML = Object.keys(BASES).map(function (k) { return '<button data-base="' + k + '"' + (k === S.base ? ' class="on"' : '') + '>' + T[S.lang].base[k] + '</button>'; }).join('');
+    $('tpFilter').innerHTML = ['all', 'ok', 'caution', 'warning'].map(function (k) { return '<button data-f="' + k + '"' + (k === S.filter ? ' class="on"' : '') + '>' + (k === 'all' ? t('fAll') : T[S.lang].tier[k]) + '</button>'; }).join('');
+    $('tpSort').innerHTML = Object.keys(T[S.lang].sort).map(function (k) { return '<option value="' + k + '"' + (k === S.sort ? ' selected' : '') + '>' + T[S.lang].sort[k] + '</option>'; }).join('');
+    Array.prototype.forEach.call($('tpLang').children, function (b) { b.classList.toggle('on', b.getAttribute('data-lang') === S.lang); });
+    if ($('tpMe')) $('tpMe').title = t('me');
+    renderList(); renderDetail();
+  }
+  $('tpPace').innerHTML = [15, 18, 20, 22, 25, 28].map(function (v) { return '<option value="' + v + '"' + (v === S.pace ? ' selected' : '') + '>' + v + ' km/h</option>'; }).join('');
+  $('tpPace').addEventListener('change', function (e) { S.pace = +e.target.value; store('pace', S.pace); renderList(); renderDetail(); });
+  $('tpBase').addEventListener('click', function (e) { var k = e.target.getAttribute('data-base'); if (!k) return; S.base = k; store('base', k); Array.prototype.forEach.call(this.children, function (b) { b.classList.toggle('on', b.getAttribute('data-base') === k); }); setBase(); });
+  $('tpLang').addEventListener('click', function (e) { var k = e.target.getAttribute('data-lang'); if (!k || k === S.lang) return; S.lang = k; store('lang', k); applyLang(); });
+  $('tpFilter').addEventListener('click', function (e) { var k = e.target.getAttribute('data-f'); if (!k) return; S.filter = k; Array.prototype.forEach.call(this.children, function (b) { b.classList.toggle('on', b.getAttribute('data-f') === k); }); renderList(); style(); });
+  $('tpSort').addEventListener('change', function (e) { S.sort = e.target.value; renderList(); });
+  $('tpAll').addEventListener('click', function () { select(null); });
+
+  /* ---------- list ---------- */
+  function renderList() {
+    var el = $('tpList'), R = visible();
+    el.innerHTML = R.length ? R.map(function (r, i) {
+      var s = r.stats;
+      return '<article class="tp-card' + (S.sel === r.id ? ' on' : '') + '" data-id="' + r.id + '" tabindex="0" role="button" aria-pressed="' + (S.sel === r.id) + '" style="--c:' + r.color + ';--i:' + (i + 1) + '">' +
+        '<b class="num">' + r.n + '</b><div><h3>' + esc(tx(r).name) + '</h3>' +
+        '<p><span>' + s.km.toFixed(1) + ' km</span><span>' + fmtMin(mins(r)) + '</span><span>↑ ' + s.ascent_m + ' m</span></p>' +
+        '<div class="bar" title="' + s.ciclovia_pct + t('onCic') + '"><i style="width:' + s.ciclovia_pct + '%"></i></div>' +
+        '<p class="sub"><span>' + s.ciclovia_pct + '% ' + t('cicl') + '</span><em class="chip c-' + r.tier + '">' + T[S.lang].tier[r.tier] + '</em></p></div></article>';
+    }).join('') : '<p class="tp-none">' + t('none') + '</p>';
+    Array.prototype.forEach.call(el.querySelectorAll('.tp-card'), function (c) {
+      var id = c.getAttribute('data-id');
+      c.addEventListener('click', function () { select(S.sel === id ? null : id); });
+      c.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(S.sel === id ? null : id); } });
+      c.addEventListener('mouseenter', function () { hover(id, true); }); c.addEventListener('mouseleave', function () { hover(id, false); });
+    });
+  }
+
+  /* ---------- detail ---------- */
+  function renderDetail() {
+    var el = $('tpDetail'), r = S.sel && route(S.sel);
+    $('tpAll').hidden = !r; el.classList.remove('tp-swap'); void el.offsetWidth; el.classList.add('tp-swap');
+    if (!r) {
+      var by = { ok: 0, caution: 0, warning: 0 }; D.routes.forEach(function (x) { by[x.tier]++; });
+      el.innerHTML = '<div class="tp-intro"><h2>' + t('pick') + '</h2><p>' + esc(t('pickP', { home: D.home.name })) + '</p><ul>' +
+        ['ok', 'caution', 'warning'].map(function (k) { return '<li><em class="chip c-' + k + '">' + T[S.lang].tier[k] + '</em><span><b>' + by[k] + '</b> · ' + esc(D.tiers[S.lang][k]) + '</span></li>'; }).join('') +
+        '</ul><p class="note">' + esc(t('note1', { date: D.generated })) + '</p><p class="note keys">' + t('note2') + '</p></div>';
+      return;
+    }
+    var s = r.stats, m = mins(r), x = tx(r), oth = Math.max(0, s.km - s.ciclovia_km - s.avenue_km - s.tertiary_km - s.fast_road_m / 1000);
+    var cells = [[t('dist'), s.km.toFixed(1), 'km'], [t('time', { p: S.pace }), fmtMin(m).replace(' min', ''), m < 60 ? 'min' : ''], [t('climb'), s.ascent_m, 'm'], [t('cicl').toUpperCase(), s.ciclovia_pct, '%']];
+    if (s.fast_road_m) cells.push([t('fast'), s.fast_road_m, 'm']);
+    if (s.steps_m > 30) cells.push([t('steps'), s.steps_m, 'm']);
+    var surf = [['s-cic', t('sCic'), s.ciclovia_km], ['s-oth', t('sOth'), oth], ['s-ter', t('sTer'), s.tertiary_km], ['s-ave', t('sAve'), s.avenue_km], ['s-fast', t('sFast'), s.fast_road_m / 1000]].filter(function (a) { return a[2] > 0.04; });
+    el.innerHTML =
+      '<div class="tp-dhead" style="--c:' + r.color + '"><b class="num">' + r.n + '</b><div><h2>' + esc(x.name) + '</h2><p><em class="chip c-' + r.tier + '">' + T[S.lang].tier[r.tier] + '</em><em class="chip c-desk">' + t('desk') + '</em></p></div></div>' +
+      '<p class="sum prose">' + esc(x.summary) + '</p>' +
+      '<div class="tp-stats">' + cells.map(function (c) { return '<div><small>' + esc(c[0]) + '</small><b>' + c[1] + '</b><i>' + esc(c[2]) + '</i></div>'; }).join('') + '</div>' +
+      '<div class="tp-sec haz t-' + r.tier + '"><h4>' + t('watch') + '</h4><ul>' + x.hazards.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="tp-sec"><h4>' + t('ele') + ' <small id="tpRead">' + t('eleHint', { lo: s.ele_min.toFixed(0), hi: s.ele_max.toFixed(0) }) + '</small></h4><div class="tp-prof" id="tpProf"></div></div>' +
+      '<div class="tp-sec"><h4>' + t('surface') + '</h4><div class="tp-surf">' + surf.map(function (a, i) { return '<i class="' + a[0] + '" style="width:' + (a[2] / s.km * 100).toFixed(2) + '%;animation-delay:' + (i * 70 + 150) + 'ms" title="' + esc(a[1]) + ' ' + a[2].toFixed(1) + ' km"></i>'; }).join('') + '</div>' +
+      '<div class="tp-key">' + surf.map(function (a) { return '<span><i class="' + a[0] + '"></i>' + esc(a[1]) + ' ' + a[2].toFixed(1) + ' km</span>'; }).join('') + '</div></div>' +
+      '<div class="tp-sec"><h4>' + t('best') + '</h4><p>' + esc(x.best_time) + '</p></div>' +
+      '<div class="tp-sec"><h4>' + t('via') + '</h4><p class="via">' + r.streets.filter(function (v, i, a) { return a.indexOf(v) === i; }).map(esc).join(' <i>›</i> ') + '</p></div>' +
+      '<div class="tp-row"><button class="tp-btn" id="tpGpx">' + t('gpx') + '</button><button class="tp-btn" id="tpLink">' + t('link') + '</button><button class="tp-btn" id="tpFit">' + t('zoom') + '</button></div>';
+    $('tpGpx').addEventListener('click', function () { gpx(r); });
+    $('tpFit').addEventListener('click', function () { fit(r); if (innerWidth <= 860) scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' }); });
+    $('tpLink').addEventListener('click', function () {
+      var b = this, url = location.origin + location.pathname + '?l=' + S.lang + '#' + r.id, ok = function () { b.textContent = t('copied'); setTimeout(function () { b.textContent = t('link'); }, 1800); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, function () { window.prompt('', url); }); else window.prompt('', url);
+    });
+    drawProfile(r);
+  }
+  function drawProfile(r) {
+    var box = $('tpProf'); if (!box || !r) return;
+    var c = r.coords, n = c.length, W = Math.max(240, box.clientWidth), H = box.clientHeight || 132, padL = 40, padR = 8, padB = 20, padT = 10;
+    var ele = c.map(function (p) { return p[2] == null ? 0 : p[2]; }), sm = [], i;
+    for (i = 0; i < n; i++) { var a = 0, k = 0; for (var j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j++) { a += ele[j]; k++; } sm.push(a / k); }
+    var lo = Math.min.apply(null, sm), hi = Math.max.apply(null, sm); if (hi - lo < 40) { var mid = (hi + lo) / 2; lo = mid - 20; hi = mid + 20; }
+    var tot = r.cum[n - 1], iw = W - padL - padR, x = function (d) { return padL + d / tot * iw; }, y = function (v) { return padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB); };
+    var step = Math.max(1, Math.floor(n / 300)), pts = [];
+    for (i = 0; i < n; i += step) pts.push(x(r.cum[i]).toFixed(1) + ',' + y(sm[i]).toFixed(1));
+    pts.push(x(tot).toFixed(1) + ',' + y(sm[n - 1]).toFixed(1));
+    var ticks = '', kmStep = tot > 20000 ? 5 : 2.5;
+    for (var d = kmStep; d * 1000 < tot - 600; d += kmStep) ticks += '<line x1="' + x(d * 1000).toFixed(1) + '" x2="' + x(d * 1000).toFixed(1) + '" y1="' + padT + '" y2="' + (H - padB) + '" class="g"/><text x="' + x(d * 1000).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + d + '</text>';
+    box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + t('ele') + '">' + ticks +
+      '<text x="' + (padL - 5) + '" y="' + (padT + 9) + '" text-anchor="end">' + Math.round(hi) + ' m</text><text x="' + (padL - 5) + '" y="' + (H - padB) + '" text-anchor="end">' + Math.round(lo) + ' m</text><text x="' + (W - padR) + '" y="' + (H - 6) + '" text-anchor="end">km</text>' +
+      '<polygon class="a" points="' + padL + ',' + (H - padB) + ' ' + pts.join(' ') + ' ' + x(tot).toFixed(1) + ',' + (H - padB) + '"/><polyline class="l" points="' + pts.join(' ') + '"/>' +
+      '<line id="tpProbe" class="p" x1="-9" x2="-9" y1="' + padT + '" y2="' + (H - padB) + '"/></svg>';
+    var read = $('tpRead'), hint = read.textContent;
+    function move(ev) {
+      var bb = box.getBoundingClientRect(), f = Math.max(0, Math.min(1, ((ev.clientX - bb.left) / bb.width * W - padL) / iw));
+      var dd = f * tot, a = 0, b = n - 1; while (a < b) { var m = (a + b) >> 1; if (r.cum[m] < dd) a = m + 1; else b = m; }
+      var p = c[a], line = $('tpProbe'), px = padL + f * iw; line.setAttribute('x1', px); line.setAttribute('x2', px);
+      read.textContent = (dd / 1000).toFixed(1) + ' km · ' + (p[2] == null ? '?' : Math.round(p[2])) + ' m';
+      if (S.map && S.probe) S.probe.setLatLng([p[1], p[0]]).setStyle({ opacity: 1, fillOpacity: 1 });
+    }
+    function leave() { var l = $('tpProbe'); if (l) { l.setAttribute('x1', -9); l.setAttribute('x2', -9); } read.textContent = hint; if (S.probe) S.probe.setStyle({ opacity: 0, fillOpacity: 0 }); }
+    box.onpointermove = move; box.onpointerdown = move; box.onpointerleave = leave; box.onpointercancel = leave;
+  }
+  function gpx(r) {
+    var x = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="diegomotion.net/rides" xmlns="http://www.topografix.com/GPX/1/1">\n<metadata><name>' + esc(tx(r).name) + '</name></metadata>\n<trk><name>' + esc(r.n + ' ' + tx(r).name) + '</name><trkseg>\n' +
+      r.coords.map(function (c) { return '<trkpt lat="' + c[1] + '" lon="' + c[0] + '">' + (c[2] == null ? '' : '<ele>' + c[2] + '</ele>') + '</trkpt>'; }).join('\n') + '\n</trkseg></trk>\n</gpx>\n';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([x], { type: 'application/gpx+xml' })); a.download = 'lima-ride-' + String(r.n).padStart(2, '0') + '-' + r.id + '.gpx';
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500); toast(t('gpxOk'));
+  }
+
+  /* ---------- map ---------- */
+  function dm(v, pos, neg) { var a = Math.abs(v), d = Math.floor(a); return d + '°' + ((a - d) * 60).toFixed(1).padStart(4, '0') + '′' + (v < 0 ? neg : pos); }
+  function initMap() {
+    if (!window.L) { $('tpMap').classList.add('offline'); return; }
+    var H = D.home, map = S.map = L.map('ridesMap', { zoomControl: true, zoomSnap: 0.25 }).setView([H.lat, H.lon], 13);
+    map.attributionControl.setPrefix(false); L.control.scale({ imperial: false, maxWidth: 110 }).addTo(map);
+    setBase();
+    D.routes.forEach(function (r) {
+      var ll = r.coords.map(function (c) { return [c[1], c[0]]; });
+      var casing = L.polyline(ll, { color: '#fffaf0', weight: 6, opacity: 0.85, interactive: false }).addTo(map);
+      var hit = L.polyline(ll, { color: '#000', weight: 22, opacity: 0, interactive: true }).addTo(map); // wide invisible line: easier to tap on a phone
+      var line = L.polyline(ll, { color: r.color, weight: 3.5, opacity: 0.8, dashArray: r.tier === 'warning' ? '8 7' : null, lineJoin: 'round', interactive: false }).addTo(map);
+      hit.bindTooltip(function () { return r.n + ' · ' + esc(tx(r).name); }, { sticky: true, className: 'tp-tip' });
+      hit.on('click', function () { select(r.id); }); hit.on('mouseover', function () { hover(r.id, true); }); hit.on('mouseout', function () { hover(r.id, false); });
+      S.lines[r.id] = { line: line, casing: casing, hit: hit, ll: ll };
+    });
+    S.kmLayer = L.layerGroup().addTo(map);
+    L.marker([H.lat, H.lon], { icon: L.divIcon({ className: 'tp-home', html: '<span><svg viewBox="0 0 14 14"><path d="M1.5 7 L7 1.8 L12.5 7 M3.2 6 V12 H10.8 V6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg></span>', iconSize: [28, 28], iconAnchor: [14, 14] }), zIndexOffset: 900 })
+      .bindTooltip(function () { return esc(H.name) + ' (' + t('start') + ')'; }, { className: 'tp-tip' }).addTo(map);
+    S.probe = L.circleMarker([H.lat, H.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#111', opacity: 0, fillOpacity: 0, interactive: false }).addTo(map);
+    var Me = L.Control.extend({ options: { position: 'topleft' }, onAdd: function () {
+      var d = L.DomUtil.create('div', 'leaflet-bar'), b = L.DomUtil.create('button', '', d); b.id = 'tpMe'; b.type = 'button'; b.title = t('me'); b.setAttribute('aria-label', t('me'));
+      b.innerHTML = '<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="9" r="1.8" fill="currentColor"/><path d="M9 1v3M9 14v3M1 9h3M14 9h3" stroke="currentColor" stroke-width="1.6"/></svg>';
+      L.DomEvent.disableClickPropagation(d); L.DomEvent.on(b, 'click', toggleMe); return d; } });
+    map.addControl(new Me());
+    map.on('locationfound', function (e) {
+      if (!S.me) { S.me = L.marker(e.latlng, { icon: L.divIcon({ className: 'tp-me', html: '<span></span>', iconSize: [16, 16], iconAnchor: [8, 8] }), interactive: false, zIndexOffset: 1000 }).addTo(map); if (map.distance(e.latlng, [H.lat, H.lon]) < 60000) map.panTo(e.latlng); else toast(t('meFar')); }
+      else S.me.setLatLng(e.latlng);
+    });
+    map.on('locationerror', function () { stopMe(); toast(t('meOff')); });
+    var coord = function () { var c = map.getCenter(); $('tpCoord').textContent = dm(c.lat, 'N', 'S') + ' ' + dm(c.lng, 'E', 'W'); }; map.on('move', coord); coord();
+    style();
+  }
+  function stopMe() { S.watching = false; if (S.map) S.map.stopLocate(); if (S.me) { S.map.removeLayer(S.me); S.me = null; } if ($('tpMe')) $('tpMe').classList.remove('on'); }
+  function toggleMe() { if (S.watching) return stopMe(); S.watching = true; $('tpMe').classList.add('on'); S.map.locate({ watch: true, enableHighAccuracy: true, setView: false }); }
+  function setBase() {
+    if (!S.map) return; var wrap = $('tpMap'); if (S.tiles) S.map.removeLayer(S.tiles);
+    var B = BASES[S.base], ok = 0, bad = 0; wrap.classList.remove('offline'); wrap.setAttribute('data-base', S.base);
+    S.tiles = L.tileLayer(B.url, B.opt).addTo(S.map); S.tiles.bringToBack();
+    S.tiles.on('tileload', function () { ok++; wrap.classList.remove('offline'); });
+    S.tiles.on('tileerror', function () { bad++; if (!ok && bad >= 3) wrap.classList.add('offline'); });
+  }
+  function style() {
+    if (!S.map) return;
+    D.routes.forEach(function (r) {
+      var o = S.lines[r.id], on = S.sel === r.id, out = S.filter !== 'all' && r.tier !== S.filter && !on, dim = (S.sel && !on) || out;
+      o.line.setStyle({ weight: on ? 6 : 3.5, opacity: dim ? (out && !S.sel ? 0.16 : 0.28) : on ? 1 : 0.8 }); o.casing.setStyle({ weight: on ? 10 : 6, opacity: dim ? 0 : 0.85 });
+      if (on) { o.casing.bringToFront(); o.line.bringToFront(); }
+    });
+  }
+  function hover(id, on) {
+    var o = S.lines[id]; if (!o || S.sel === id) return;
+    if (on) { o.line.setStyle({ weight: 5.5, opacity: 1 }); o.casing.setStyle({ opacity: 0.9 }); o.casing.bringToFront(); o.line.bringToFront(); if (S.sel) { var s = S.lines[S.sel]; s.casing.bringToFront(); s.line.bringToFront(); } } else style();
+    var card = document.querySelector('.tp-card[data-id="' + id + '"]'); if (card) card.classList.toggle('hov', on);
+  }
+  function pad() { return innerWidth <= 860 ? { paddingTopLeft: [18, 18], paddingBottomRight: [18, 18] } : { paddingTopLeft: [34, 34], paddingBottomRight: [34, 100] }; }
+  function fit(r, instant) { if (S.map) S.map.flyToBounds(L.latLngBounds(S.lines[r.id].ll), Object.assign({ duration: instant || calm ? 0 : 0.7 }, pad())); }
+  function fitAll(instant) { if (!S.map) return; var b = L.latLngBounds([]); Object.keys(S.lines).forEach(function (k) { b.extend(L.latLngBounds(S.lines[k].ll)); }); S.map.flyToBounds(b, Object.assign({ duration: instant || calm ? 0 : 0.7 }, pad())); }
+  function marks(r) {
+    if (!S.kmLayer) return; S.kmLayer.clearLayers(); if (!r) return;
+    var c = r.coords, next = 5000, arrow = 1250, i;
+    for (i = 1; i < c.length; i++) {
+      if (r.cum[i] >= next) { L.marker([c[i][1], c[i][0]], { icon: L.divIcon({ className: 'tp-km', html: '<span style="border-color:' + r.color + '">' + next / 1000 + '</span>', iconSize: [22, 22], iconAnchor: [11, 11] }), interactive: false }).addTo(S.kmLayer); next += 5000; }
+      if (r.cum[i] >= arrow && i + 2 < c.length) { // direction of travel, every 2.5 km, offset so it never sits on a km mark
+        var a = c[Math.max(0, i - 2)], b = c[i + 2], rad = Math.PI / 180, dx = (b[0] - a[0]) * Math.cos(a[1] * rad), dy = b[1] - a[1], deg = Math.atan2(dx, dy) / rad;
+        L.marker([c[i][1], c[i][0]], { icon: L.divIcon({ className: 'tp-arrow', html: '<svg viewBox="0 0 14 14" style="transform:rotate(' + deg.toFixed(0) + 'deg)"><path d="M7 1 L12.5 12 L7 9 L1.5 12 Z" fill="' + r.color + '" stroke="#2f2618" stroke-width=".8" stroke-linejoin="round"/></svg>', iconSize: [14, 14], iconAnchor: [7, 7] }), interactive: false }).addTo(S.kmLayer);
+        arrow += 2500;
+      }
+    }
+  }
+  function draw(r) {
+    var o = S.lines[r.id], el = o && o.line.getElement && o.line.getElement(); if (!el || calm || !el.getTotalLength || !el.animate) return;
+    var len = el.getTotalLength(), keep = el.getAttribute('stroke-dasharray');
+    el.setAttribute('stroke-dasharray', len + ' ' + len);
+    var a = el.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 900, easing: 'cubic-bezier(.3,.7,.2,1)' });
+    a.onfinish = a.oncancel = function () { if (keep) el.setAttribute('stroke-dasharray', keep); else el.removeAttribute('stroke-dasharray'); };
+  }
+  function select(id, opts) {
+    opts = opts || {}; S.sel = id && route(id) ? id : null;
+    if (!opts.fromHash) { try { history.replaceState(null, '', S.sel ? '#' + S.sel : location.pathname + location.search); } catch (e) {} }
+    Array.prototype.forEach.call(document.querySelectorAll('.tp-card'), function (c) { var on = c.getAttribute('data-id') === S.sel; c.classList.toggle('on', on); c.classList.remove('hov'); c.setAttribute('aria-pressed', on); });
+    renderDetail(); style();
+    var r = S.sel && route(S.sel); marks(r);
+    if (r) { fit(r, opts.instant); if (S.map && !opts.instant) S.map.once('moveend', function () { draw(r); }); var card = document.querySelector('.tp-card.on'); if (card && card.scrollIntoView) card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: calm ? 'auto' : 'smooth' }); } else fitAll(opts.instant);
+  }
+
+  /* ---------- lifecycle ---------- */
+  applyLang(); initMap();
+  var first = route(decodeURIComponent(location.hash.slice(1)));
+  select(first ? first.id : null, { instant: true, fromHash: true });
+  setTimeout(function () { if (S.map) { S.map.invalidateSize(); var r = S.sel && route(S.sel); if (r) { fit(r, true); draw(r); } else fitAll(true); } $('tpWrap').classList.remove('tp-enter'); }, 950);
+  window.addEventListener('hashchange', function () { var r = route(decodeURIComponent(location.hash.slice(1))); select(r ? r.id : null, { fromHash: true }); });
+  var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (S.map) S.map.invalidateSize(); if (S.sel) drawProfile(route(S.sel)); }, 150); });
+  document.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var tg = e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    var R = visible(), i = R.map(function (r) { return r.id; }).indexOf(S.sel); if (!R.length) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); select(R[(i + 1) % R.length].id); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); select(R[(i <= 0 ? R.length : i) - 1].id); }
+    else if (e.key === 'Escape' && S.sel) select(null);
+  });
+})();
+</script>
+</body>
+</html>
